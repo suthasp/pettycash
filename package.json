@@ -1,0 +1,6 @@
+{
+  "name": "pettycash",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" }
+}
