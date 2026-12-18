@@ -6,6 +6,9 @@
 <title>Petty Cash — บันทึกเงินสดย่อย</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/th.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -77,6 +80,7 @@
     .grid { grid-template-columns: 1fr; }
     .stats { grid-template-columns: 1fr 1fr; } .stat.bal { grid-column: 1 / -1; }
   }
+  .flatpickr-input[readonly] { background: #fff; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -97,7 +101,7 @@
       <h2>เพิ่มรายการ</h2>
 
       <label for="datetime">วันที่-เวลา <span class="req">*</span></label>
-      <input type="datetime-local" id="datetime" name="datetime" required>
+      <input type="text" id="datetime" name="datetime" required placeholder="DD/MM/YYYY HH:mm">
 
       <label>ประเภท <span class="req">*</span></label>
       <div class="seg" role="radiogroup">
@@ -155,7 +159,13 @@ function nowLocal() {
   const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
 }
-$('datetime').value = nowLocal();
+const thLocale = Object.assign({}, flatpickr.l10ns.th, { firstDayOfWeek: 0 });
+const picker = flatpickr('#datetime', {
+  enableTime: true, time_24hr: true, locale: thLocale, disableMobile: true,
+  dateFormat: 'Y-m-d\\TH:i',      // ค่าที่ส่งไป API (ISO)
+  altInput: true, altFormat: 'd/m/Y H:i', allowInput: true,  // ค่าที่แสดงให้ผู้ใช้เห็น
+});
+picker.setDate(nowLocal(), false, 'Y-m-d\\TH:i');
 
 fetch('/api/config').then((r) => r.json()).then((c) => {
   pinRequired = c.pinRequired; $('pinBox').hidden = !pinRequired;
@@ -182,6 +192,13 @@ function renderStats() {
 }
 
 const sortKey = (e) => e.datetime.replace(/ (\d):/, ' 0$1:');
+// แปลง "2026-12-11 1:35" จากชีต เป็น "11/12/2026 01:35"
+function fmtDate(s) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(s);
+  if (!m) return s;
+  const p = (x) => String(x).padStart(2, '0');
+  return p(m[3]) + '/' + p(m[2]) + '/' + m[1] + (m[4] ? ' ' + p(m[4]) + ':' + m[5] : '');
+}
 
 function renderList() {
   const q = $('q').value.trim().toLowerCase(), t = $('fType').value;
@@ -195,7 +212,7 @@ function renderList() {
     const detail = e.detail && e.detail !== e.item ? ' · ' + esc(e.detail.length > 140 ? e.detail.slice(0, 140) + '…' : e.detail) : '';
     return '<div class="entry"><div class="title">' + esc(e.item) + '</div>' +
       '<div class="amt ' + cls + '">' + sign + fmt(e.amount) + '</div>' +
-      '<div class="meta">' + esc(e.datetime) + ' · ' + esc(e.type) + detail + link + '</div></div>';
+      '<div class="meta">' + esc(fmtDate(e.datetime)) + ' · ' + esc(e.type) + detail + link + '</div></div>';
   }).join('');
 }
 
@@ -263,7 +280,7 @@ $('form').addEventListener('submit', async (ev) => {
     renderStats(); renderList();
 
     showMsg('บันทึกเรียบร้อยแล้ว', true);
-    f.reset(); f.datetime.value = nowLocal();
+    f.reset(); picker.setDate(nowLocal(), false, 'Y-m-d\\TH:i');
     if (pinRequired) f.pin.value = localStorage.getItem('pc_pin') || '';
   } catch (e) {
     showMsg(e.message, false);
